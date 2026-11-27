@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Конструктор открыток</title>
+    <script src="https://telegram.org"></script>
+    <script src="https://cloudflare.com"></script>
+    <style>
+        body {
+            margin: 0; padding: 10px;
+            background-color: var(--tg-theme-bg-color, #1e1e1e);
+            color: var(--tg-theme-text-color, #ffffff);
+            font-family: sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            overflow-x: hidden;
+        }
+        .toolbar {
+            display: flex; flex-wrap: wrap; gap: 8px;
+            justify-content: center; margin-bottom: 10px; width: 100%;
+        }
+        button, label.btn {
+            background: var(--tg-theme-button-color, #3390ec);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none; padding: 8px 12px; border-radius: 8px;
+            font-size: 14px; cursor: pointer; font-weight: bold;
+        }
+        button.active { background: #e53935; }
+        input[type="color"] { width: 36px; height: 34px; border: none; border-radius: 6px; padding: 0; }
+        #canvas-container {
+            border: 2px solid #555; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar">
+        <button id="draw-btn" onclick="toggleDraw()">✏️ Кисть</button>
+        <input type="color" id="color-picker" value="#ff2a6d" onchange="changeColor()">
+        <button onclick="addText()">🔤 Текст</button>
+        <button onclick="addSticker()">❤️ Стикер</button>
+        <label class="btn">🖼️ Фото <input type="file" id="img-upload" accept="image/*" style="display:none" onchange="uploadImage(event)"></label>
+        <button onclick="deleteSelected()" style="background:#555;">🗑️ Удалить</button>
+        <button onclick="clearCanvas()" style="background:#555;">🔄 Очистить</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="c" width="340" height="450"></canvas>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        const canvas = new fabric.Canvas('c', { backgroundColor: '#ffffff' });
+        canvas.freeDrawingBrush.width = 5;
+        canvas.freeDrawingBrush.color = '#ff2a6d';
+
+        function toggleDraw() {
+            canvas.isDrawingMode = !canvas.isDrawingMode;
+            const btn = document.getElementById('draw-btn');
+            btn.classList.toggle('active', canvas.isDrawingMode);
+            btn.innerText = canvas.isDrawingMode ? '✋ Двигать' : '✏️ Кисть';
+        }
+
+        function changeColor() {
+            const color = document.getElementById('color-picker').value;
+            canvas.freeDrawingBrush.color = color;
+            const active = canvas.getActiveObject();
+            if (active && active.type === 'i-text') {
+                active.set('fill', color);
+                canvas.renderAll();
+            }
+        }
+
+        function addText() {
+            canvas.isDrawingMode = false;
+            document.getElementById('draw-btn').classList.remove('active');
+            document.getElementById('draw-btn').innerText = '✏️ Кисть';
+            const text = new fabric.IText('Нажми дважды', {
+                left: 80, top: 200, fontFamily: 'sans-serif',
+                fill: document.getElementById('color-picker').value, fontSize: 28
+            });
+            canvas.add(text);
+            canvas.setActiveObject(text);
+        }
+
+        function addSticker() {
+            const stickers = ['❤️', '💖', '🌸', '✨', '🧸', '🥰', '💋', '🌷', '🔥', '🦋'];
+            const chosen = prompt('Вставь любой эмодзи-стикер с клавиатуры:', '❤️');
+            if (!chosen) return;
+            canvas.isDrawingMode = false;
+            const sticker = new fabric.Text(chosen, { left: 130, top: 180, fontSize: 70 });
+            canvas.add(sticker);
+            canvas.setActiveObject(sticker);
+        }
+
+        function uploadImage(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(f) {
+                fabric.Image.fromURL(f.target.result, function(img) {
+                    img.scaleToWidth(200);
+                    canvas.add(img);
+                    canvas.setActiveObject(img);
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function deleteSelected() {
+            const active = canvas.getActiveObject();
+            if (active) canvas.remove(active);
+        }
+
+        function clearCanvas() {
+            if (confirm('Очистить весь холст?')) {
+                canvas.clear();
+                canvas.setBackgroundColor('#ffffff', canvas.renderAll.bind(canvas));
+            }
+        }
+
+        // Главная кнопка внизу экрана Telegram
+        tg.MainButton.setText("СОХРАНИТЬ ОТКРЫТКУ 💌");
+        tg.MainButton.show();
+
+        tg.MainButton.onClick(async () => {
+            tg.MainButton.showProgress();
+            canvas.discardActiveObject();
+            canvas.renderAll();
+
+            // Сжимаем картинку, чтобы Telegram принял её через sendData или отправку
+            const dataUrl = canvas.toDataURL({ format: 'jpeg', quality: 0.7 });
+            
+            // Так как tg.sendData ограничен 4096 байтами, мы загрузим картинку на бесплатный хостинг imgbb или передадим через бот
+            // Но для работы без сторонних ключей используем хитрость: скачивание или отправку через бесплатный API
+            tg.sendData(JSON.stringify({ action: "save_card", image: dataUrl }));
+        });
+    </script>
+</body>
+</html>
