@@ -395,7 +395,7 @@ animateFx();
 async function sendCard() {
     const btn = document.getElementById('send-btn');
     btn.disabled = true;
-    btn.innerText = "✨ ОТПРАВЛЯЮ...";
+    btn.innerText = "✨ ОТПРАВЛЯЮ В HD КАЧЕСТВЕ...";
 
     redraw(true);
 
@@ -407,39 +407,37 @@ async function sendCard() {
         }
     }
 
-    const small = document.createElement('canvas');
-    small.width = 150;
-    small.height = 185;
-    const sCtx = small.getContext('2d');
-    sCtx.drawImage(canvas, 0, 0, small.width, small.height);
+    let senderId = "5278696142";
+    try {
+        if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            senderId = String(tg.initDataUnsafe.user.id);
+        }
+    } catch (e) {}
 
-    let quality = 0.55;
-    let dataUrl = small.toDataURL('image/jpeg', quality);
-    while (dataUrl.length > 3900 && quality > 0.1) {
-        quality -= 0.1;
-        dataUrl = small.toDataURL('image/jpeg', quality);
-    }
+    const SCRIPT_ID = "AKfycbwxPubuZPMpI6HOinYH5CCKRcZ9Qg0BLBjKt5Q9rJ3CLU7rHPq968bppmdCrix1Yp7k";
+    const GOOGLE_SCRIPT_URL = "https://google.com" + SCRIPT_ID + "/exec";
+    const fullHdDataUrl = canvas.toDataURL("image/png");
 
-    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.sendData) {
-        window.Telegram.WebApp.sendData(dataUrl);
-        btn.innerText = "🎉 ОТПРАВЛЕНО!";
-        btn.style.background = "#2ea043";
-        return;
-    }
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+                chat_id: senderId,
+                image: fullHdDataUrl,
+                caption: "#card_from_" + senderId
+            })
+        });
 
-    if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) {
-        window.TelegramWebviewProxy.postEvent('web_app_data_send', JSON.stringify({ data: dataUrl }));
-        btn.innerText = "🎉 ОТПРАВЛЕНО!";
-        btn.style.background = "#2ea043";
-        return;
-    }
-
-    if (window.parent) {
-        window.parent.postMessage(JSON.stringify({
-            eventType: 'web_app_data_send',
-            eventData: { data: dataUrl }
-        }), '*');
-        btn.innerText = "🎉 ОТПРАВЛЕНО!";
-        btn.style.background = "#2ea043";
+        if (res.ok) {
+            btn.innerText = "🎉 ОТПРАВЛЕНО В HD!";
+            btn.style.background = "#2ea043";
+            if (tg) setTimeout(() => tg.close(), 700);
+        } else {
+            throw new Error("Ошибка сервера Google");
+        }
+    } catch (err) {
+        btn.innerText = "❌ Ошибка: " + err.message;
+        btn.disabled = false;
     }
 }
