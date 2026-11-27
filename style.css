@@ -1,3 +1,5 @@
+@import url('https://googleapis.com');
+
 * {
     box-sizing: border-box;
     user-select: none;
@@ -6,13 +8,14 @@
 
 body {
     margin: 0;
-    padding: 10px;
-    background-color: #1e1e1e;
+    padding: 8px;
+    background: linear-gradient(135deg, #14141f 0%, #1f1629 100%);
     color: #ffffff;
-    font-family: sans-serif;
+    font-family: 'Montserrat', sans-serif;
     display: flex;
     flex-direction: column;
     align-items: center;
+    min-height: 100vh;
 }
 
 .toolbar {
@@ -25,66 +28,130 @@ body {
     max-width: 360px;
 }
 
-button, label.btn {
-    background: #3390ec;
+button, label.btn, select {
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
     color: #ffffff;
-    border: none;
-    padding: 8px 11px;
-    border-radius: 8px;
-    font-size: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12px;
     cursor: pointer;
     font-weight: bold;
+    transition: all 0.2s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
-button.gray {
-    background: #555555;
+button:active, label.btn:active {
+    transform: scale(0.94);
 }
 
-button.save-btn {
-    background: #2ea043;
-    width: 340px;
-    margin-top: 10px;
-    padding: 12px;
-    font-size: 15px;
+button.active {
+    background: #ff2a6d;
+    border-color: #ff759f;
+    box-shadow: 0 0 12px rgba(255, 42, 109, 0.6);
+}
+
+button.accent {
+    background: #3390ec;
+    border: none;
 }
 
 input[type="color"] {
-    width: 36px;
-    height: 34px;
+    width: 34px;
+    height: 32px;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 0;
     cursor: pointer;
     background: none;
 }
 
-#input-box {
+#input-box, #transform-bar {
     display: none;
     gap: 6px;
     margin-bottom: 8px;
     width: 340px;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 8px;
+    border-radius: 12px;
+    align-items: center;
+    animation: fadeIn 0.2s ease;
 }
 
 #input-box input {
     flex: 1;
-    padding: 8px;
+    padding: 7px;
     border-radius: 8px;
     border: 1px solid #555;
-    background: #2b2b2b;
+    background: #1a1a24;
     color: #ffffff;
-    font-size: 14px;
+    font-size: 13px;
     user-select: text;
     -webkit-user-select: text;
 }
 
+.slider-group {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    font-size: 10px;
+    color: #ccc;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: #ff2a6d;
+}
+
+.canvas-wrapper {
+    position: relative;
+    width: 340px;
+    height: 420px;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
 canvas {
-    background: #ffffff;
-    border-radius: 12px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    position: absolute;
+    top: 0;
+    left: 0;
     touch-action: none;
-    cursor: crosshair;
     display: block;
+}
+
+#c {
+    z-index: 1;
+    cursor: crosshair;
+}
+
+#fx {
+    z-index: 2;
+    pointer-events: none;
+}
+
+button.save-btn {
+    background: linear-gradient(90deg, #ff2a6d, #ff6b6b);
+    border: none;
+    width: 340px;
+    margin-top: 10px;
+    padding: 13px;
+    font-size: 14px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(255, 42, 109, 0.4);
+    animation: pulse 2s infinite;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 42, 109, 0.6); }
+    70% { box-shadow: 0 0 0 10px rgba(255, 42, 109, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 42, 109, 0); }
 }
