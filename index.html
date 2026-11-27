@@ -3,31 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Конструктор открыток</title>
+    <title>PRO Конструктор открыток</title>
     <script src="https://telegram.org"></script>
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
     <div class="toolbar">
         <input type="color" id="color-picker" value="#ff2a6d" title="Цвет">
-        <button onclick="openInput('text')">🔤 Текст</button>
-        <button onclick="openInput('sticker')">❤️ Стикер</button>
-        <label class="btn">🖼️ Фото <input type="file" id="img-upload" accept="image/*" style="display:none" onchange="uploadImage(event)"></label>
-        <button class="gray" onclick="undoLast()">↩️ Назад</button>
-        <button class="gray" onclick="clearAll()">🗑️ Очистить</button>
+        <button id="neon-btn" onclick="toggleNeon()">⚡ Неон</button>
+        <button id="size-btn" onclick="cycleBrushSize()">🖌️ Тонкая</button>
+        <button id="bg-btn" onclick="cycleBackground()">🎨 Фон: Белый</button>
+        <button id="fx-btn" class="active" onclick="cycleFx()">💖 Сердечки</button>
+        <button class="accent" onclick="openInput('text')">🔤 Текст</button>
+        <button class="accent" onclick="openInput('sticker')">❤️ Стикер</button>
+        <label class="btn accent">🖼️ Фото <input type="file" id="img-upload" accept="image/*" style="display:none" onchange="uploadImage(event)"></label>
+        <button onclick="undoLast()">↩️ Назад</button>
+        <button onclick="clearAll()">🗑️ Очистить</button>
     </div>
 
     <div id="input-box">
-        <input type="text" id="custom-text" placeholder="Введи текст или эмодзи ❤️">
-        <button onclick="confirmInput()">Добавить</button>
-        <button class="gray" onclick="closeInput()">✕</button>
+        <select id="font-select">
+            <option value="Montserrat">Обычный</option>
+            <option value="Caveat">Рукописный</option>
+            <option value="Playfair Display">Красивый</option>
+        </select>
+        <input type="text" id="custom-text" placeholder="Напиши текст...">
+        <button class="accent" onclick="confirmInput()">OK</button>
+        <button onclick="closeInput()">✕</button>
     </div>
 
-    <canvas id="c" width="340" height="430"></canvas>
+    <div id="transform-bar">
+        <div class="slider-group">
+            <span>Размер</span>
+            <input type="range" id="size-slider" min="15" max="140" value="50" oninput="updateTransform()">
+        </div>
+        <div class="slider-group">
+            <span>Поворот</span>
+            <input type="range" id="rotate-slider" min="-180" max="180" value="0" oninput="updateTransform()">
+        </div>
+        <button style="background:#e53935;" onclick="deleteSelected()">🗑️</button>
+    </div>
+
+    <div class="canvas-wrapper">
+        <canvas id="c" width="340" height="420"></canvas>
+        <canvas id="fx" width="340" height="420"></canvas>
+    </div>
 
     <button class="save-btn" id="send-btn" onclick="sendCard()">💌 СОХРАНИТЬ И ОТПРАВИТЬ ОТКРЫТКУ</button>
 
-    <script src="app.js?v=5"></script>
+    <script src="app.js?v=6"></script>
 </body>
 </html>
