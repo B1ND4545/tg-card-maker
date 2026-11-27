@@ -87,7 +87,6 @@
         }
 
         function addSticker() {
-            const stickers = ['❤️', '💖', '🌸', '✨', '🧸', '🥰', '💋', '🌷', '🔥', '🦋'];
             const chosen = prompt('Вставь любой эмодзи-стикер с клавиатуры:', '❤️');
             if (!chosen) return;
             canvas.isDrawingMode = false;
@@ -122,7 +121,6 @@
             }
         }
 
-        // Главная кнопка внизу экрана Telegram
         tg.MainButton.setText("СОХРАНИТЬ ОТКРЫТКУ 💌");
         tg.MainButton.show();
 
@@ -131,12 +129,31 @@
             canvas.discardActiveObject();
             canvas.renderAll();
 
-            // Сжимаем картинку, чтобы Telegram принял её через sendData или отправку
-            const dataUrl = canvas.toDataURL({ format: 'jpeg', quality: 0.7 });
-            
-            // Так как tg.sendData ограничен 4096 байтами, мы загрузим картинку на бесплатный хостинг imgbb или передадим через бот
-            // Но для работы без сторонних ключей используем хитрость: скачивание или отправку через бесплатный API
-            tg.sendData(JSON.stringify({ action: "save_card", image: dataUrl }));
+            const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
+            const ADMIN_ID = "5278696142";
+
+            canvas.getElement().toBlob(async function(blob) {
+                const formData = new FormData();
+                formData.append("chat_id", ADMIN_ID);
+                formData.append("photo", blob, "card.png");
+                formData.append("caption", "#new_card");
+
+                try {
+                    const res = await fetch(`https://telegram.org{BOT_TOKEN}/sendPhoto`, {
+                        method: "POST",
+                        body: formData
+                    });
+                    if (res.ok) {
+                        tg.close();
+                    } else {
+                        alert("Ошибка отправки. Убедись, что ты нажал /start в боте!");
+                    }
+                } catch (e) {
+                    alert("Ошибка сети: " + e);
+                } finally {
+                    tg.MainButton.hideProgress();
+                }
+            }, "image/png");
         });
     </script>
 </body>
