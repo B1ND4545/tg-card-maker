@@ -6,7 +6,7 @@
     <title>Конструктор открыток</title>
     <script src="https://telegram.org"></script>
     <style>
-        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        * { box-sizing: border-box; }
         body {
             margin: 0; padding: 10px;
             background-color: var(--tg-theme-bg-color, #1e1e1e);
@@ -16,37 +16,54 @@
         }
         .toolbar {
             display: flex; flex-wrap: wrap; gap: 6px;
-            justify-content: center; margin-bottom: 10px; width: 100%;
+            justify-content: center; margin-bottom: 8px; width: 100%;
         }
         button, label.btn {
-            background: var(--tg-theme-button-color, #3390ec);
-            color: var(--tg-theme-button-text-color, #ffffff);
-            border: none; padding: 8px 11px; border-radius: 8px;
+            background: #3390ec; color: #ffffff;
+            border: none; padding: 7px 10px; border-radius: 8px;
             font-size: 13px; cursor: pointer; font-weight: bold;
         }
-        button.active { background: #e53935; }
-        input[type="color"] { width: 34px; height: 32px; border: none; border-radius: 6px; padding: 0; cursor: pointer; }
+        button.gray { background: #555; }
+        button.save-btn { background: #2ea043; width: 340px; margin-top: 8px; padding: 10px; font-size: 15px; }
+        input[type="color"] { width: 32px; height: 30px; border: none; border-radius: 6px; padding: 0; cursor: pointer; }
+        
+        /* Встроенная панель ввода текста/стикера без блокируемых prompt() */
+        #input-box {
+            display: none; gap: 6px; margin-bottom: 8px; width: 340px;
+        }
+        #input-box input {
+            flex: 1; padding: 7px; border-radius: 8px; border: 1px solid #555;
+            background: #2b2b2b; color: #fff; font-size: 14px;
+        }
         canvas {
             background: #ffffff;
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.4);
             touch-action: none;
+            cursor: crosshair;
         }
     </style>
 </head>
 <body>
 
     <div class="toolbar">
-        <button id="mode-draw" class="active" onclick="setMode('draw')">✏️ Кисть</button>
-        <input type="color" id="color-picker" value="#ff2a6d">
-        <button onclick="addText()">🔤 Текст</button>
-        <button onclick="addSticker()">❤️ Стикер</button>
+        <input type="color" id="color-picker" value="#ff2a6d" title="Цвет">
+        <button onclick="openInput('text')">🔤 Текст</button>
+        <button onclick="openInput('sticker')">❤️ Стикер</button>
         <label class="btn">🖼️ Фото <input type="file" id="img-upload" accept="image/*" style="display:none" onchange="uploadImage(event)"></label>
-        <button onclick="undoLast()" style="background:#555;">↩️ Назад</button>
-        <button onclick="clearAll()" style="background:#555;">🗑️ Очистить</button>
+        <button class="gray" onclick="undoLast()">↩️ Назад</button>
+        <button class="gray" onclick="clearAll()">🗑️ Очистить</button>
     </div>
 
-    <canvas id="c" width="340" height="450"></canvas>
+    <div id="input-box">
+        <input type="text" id="custom-text" placeholder="Введи текст или эмодзи ❤️">
+        <button onclick="confirmInput()">Добавить</button>
+        <button class="gray" onclick="closeInput()">✕</button>
+    </div>
+
+    <canvas id="c" width="340" height="430"></canvas>
+
+    <button class="save-btn" id="send-btn" onclick="sendCard()">💌 СОХРАНИТЬ И ОТПРАВИТЬ ОТКРЫТКУ</button>
 
     <script>
         const tg = window.Telegram.WebApp;
@@ -56,17 +73,18 @@
         const ctx = canvas.getContext('2d');
         const colorPicker = document.getElementById('color-picker');
 
-        let elements = []; // Храним все слои (линии, текст, стикеры, фото)
+        let elements = [];
         let currentPath = null;
         let isDrawing = false;
         let selectedIdx = -1;
         let dragOffset = { x: 0, y: 0 };
+        let inputMode = 'text';
 
         function redraw() {
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            elements.forEach((el, idx) => {
+            elements.forEach((el) => {
                 if (el.type === 'path') {
                     ctx.strokeStyle = el.color;
                     ctx.lineWidth = 5;
@@ -79,31 +97,35 @@
                     ctx.font = `bold ${el.size}px sans-serif`;
                     ctx.fillStyle = el.color;
                     ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
                     ctx.fillText(el.text, el.x, el.y);
                 } else if (el.type === 'image') {
-                    ctx.drawImage(el.img, el.x - el.w/2, el.y - el.h/2, el.w, el.h);
+                    ctx.drawImage(el.img, el.x - el.w / 2, el.y - el.h / 2, el.w, el.h);
                 }
             });
         }
 
         function getPos(e) {
             const rect = canvas.getBoundingClientRect();
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            return { x: clientX - rect.left, y: clientY - rect.top };
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
         }
 
         canvas.addEventListener('pointerdown', (e) => {
+            canvas.setPointerCapture(e.pointerId);
             const pos = getPos(e);
-            // Проверяем, не нажали ли мы на текст/стикер/картинку, чтобы перетащить
+
+            // Проверяем попадание по тексту, стикеру или картинке для перетаскивания
             for (let i = elements.length - 1; i >= 0; i--) {
                 const el = elements[i];
-                if (el.type === 'text' && Math.abs(pos.x - el.x) < 60 && Math.abs(pos.y - el.y) < 35) {
+                if (el.type === 'text' && Math.abs(pos.x - el.x) < 70 && Math.abs(pos.y - el.y) < 35) {
                     selectedIdx = i;
                     dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
                     return;
                 }
-                if (el.type === 'image' && Math.abs(pos.x - el.x) < el.w/2 && Math.abs(pos.y - el.y) < el.h/2) {
+                if (el.type === 'image' && Math.abs(pos.x - el.x) < el.w / 2 && Math.abs(pos.y - el.y) < el.h / 2) {
                     selectedIdx = i;
                     dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
                     return;
@@ -118,7 +140,9 @@
         });
 
         canvas.addEventListener('pointermove', (e) => {
+            if (selectedIdx === -1 && !isDrawing) return;
             const pos = getPos(e);
+
             if (selectedIdx !== -1) {
                 elements[selectedIdx].x = pos.x - dragOffset.x;
                 elements[selectedIdx].y = pos.y - dragOffset.y;
@@ -129,28 +153,45 @@
             }
         });
 
-        canvas.addEventListener('pointerup', () => {
+        canvas.addEventListener('pointerup', (e) => {
             isDrawing = false;
             currentPath = null;
             selectedIdx = -1;
         });
 
-        function addText() {
-            const txt = prompt("Введи текст для открытки:", "Люблю тебя ❤️");
-            if (!txt) return;
-            elements.push({ type: 'text', text: txt, x: 170, y: 225, size: 26, color: colorPicker.value });
-            redraw();
+        // Панель добавления текста / стикера
+        function openInput(mode) {
+            inputMode = mode;
+            const box = document.getElementById('input-box');
+            const inp = document.getElementById('custom-text');
+            box.style.display = 'flex';
+            inp.value = mode === 'sticker' ? '❤️' : '';
+            inp.placeholder = mode === 'sticker' ? 'Вставь эмодзи (Win + .)' : 'Напиши текст открытки...';
+            inp.focus();
         }
 
-        function addSticker() {
-            const st = prompt("Вставь любой эмодзи-стикер с клавиатуры:", "💖");
-            if (!st) return;
-            elements.push({ type: 'text', text: st, x: 170, y: 225, size: 65, color: "#000000" });
-            redraw();
+        function closeInput() {
+            document.getElementById('input-box').style.display = 'none';
+        }
+
+        function confirmInput() {
+            const val = document.getElementById('custom-text').value.trim();
+            if (val) {
+                elements.push({
+                    type: 'text',
+                    text: val,
+                    x: 170,
+                    y: 215,
+                    size: inputMode === 'sticker' ? 65 : 26,
+                    color: colorPicker.value
+                });
+                redraw();
+            }
+            closeInput();
         }
 
         function uploadImage(e) {
-            const file = e.target.files[0];
+            const file = e.target.files;
             if (!file) return;
             const reader = new FileReader();
             reader.onload = function(event) {
@@ -159,12 +200,13 @@
                     const ratio = img.height / img.width;
                     const w = 180;
                     const h = w * ratio;
-                    elements.push({ type: 'image', img: img, x: 170, y: 225, w: w, h: h });
+                    elements.push({ type: 'image', img: img, x: 170, y: 215, w: w, h: h });
                     redraw();
                 };
                 img.src = event.target.result;
             };
             reader.readAsDataURL(file);
+            e.target.value = '';
         }
 
         function undoLast() {
@@ -173,19 +215,17 @@
         }
 
         function clearAll() {
-            if (confirm("Очистить холст?")) {
-                elements = [];
-                redraw();
-            }
+            elements = [];
+            redraw();
         }
 
         redraw();
 
-        tg.MainButton.setText("СОХРАНИТЬ ОТКРЫТКУ 💌");
-        tg.MainButton.show();
+        async function sendCard() {
+            const btn = document.getElementById('send-btn');
+            btn.disabled = true;
+            btn.innerText = "⏳ ОТПРАВЛЯЮ...";
 
-        tg.MainButton.onClick(async () => {
-            tg.MainButton.showProgress();
             const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
             const ADMIN_ID = "5278696142";
 
@@ -201,17 +241,18 @@
                         body: formData
                     });
                     if (res.ok) {
-                        tg.close();
+                        btn.innerText = "✅ ГОТОВО!";
+                        setTimeout(() => tg.close(), 500);
                     } else {
-                        alert("Ошибка отправки. Нажми /start в боте и попробуй снова!");
+                        btn.innerText = "❌ Ошибка! Нажми /start в боте";
+                        btn.disabled = false;
                     }
                 } catch (err) {
-                    alert("Ошибка сети: " + err);
-                } finally {
-                    tg.MainButton.hideProgress();
+                    btn.innerText = "❌ Ошибка сети";
+                    btn.disabled = false;
                 }
             }, "image/png");
-        });
+        }
     </script>
 </body>
 </html>
