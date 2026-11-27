@@ -390,7 +390,7 @@ animateFx();
 async function sendCard() {
     const btn = document.getElementById('send-btn');
     btn.disabled = true;
-    btn.innerText = "✨ СОЗДАЮ МАГИЮ...";
+    btn.innerText = "✨ ОТПРАВЛЯЮ В БОТА...";
 
     redraw(true);
 
@@ -402,27 +402,45 @@ async function sendCard() {
         }
     }
 
-    const smallCanvas = document.createElement('canvas');
-    smallCanvas.width = 240;
-    smallCanvas.height = 296;
-    const sCtx = smallCanvas.getContext('2d');
-    sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
-    const dataUrl = smallCanvas.toDataURL('image/jpeg', 0.65);
+    const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
+    const ADMIN_ID = "5278696142";
+    const API_URL = "https://telegram.org" + BOT_TOKEN + "/sendPhoto";
 
-    if (tg && tg.initData) {
+    canvas.toBlob(async function(blob) {
+        const formData = new FormData();
+        formData.append("chat_id", ADMIN_ID);
+        formData.append("photo", blob, "card.png");
+        formData.append("caption", "🎨 Новая открытка из редактора!");
+
         try {
-            tg.sendData(dataUrl);
-            btn.innerText = "🎉 ОТПРАВЛЕНО!";
+            const res = await fetch(API_URL, {
+                method: "POST",
+                body: formData
+            });
+            if (res.ok) {
+                btn.innerText = "🎉 ОТПРАВЛЕНО В ЧАТ!";
+                if (tg) setTimeout(() => tg.close(), 700);
+            } else {
+                showFallbackImage(btn);
+            }
         } catch (err) {
-            btn.innerText = "❌ Открой через кнопку в чате!";
-            btn.disabled = false;
+            showFallbackImage(btn);
         }
-    } else {
-        const link = document.createElement('a');
-        link.download = 'card.png';
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        btn.innerText = "💾 СКАЧАНО НА ПК!";
-        btn.disabled = false;
-    }
+    }, "image/png");
+}
+
+function showFallbackImage(btn) {
+    const dataUrl = canvas.toDataURL("image/png");
+    const img = document.createElement("img");
+    img.src = dataUrl;
+    img.style.width = "340px";
+    img.style.borderRadius = "16px";
+    img.style.border = "3px solid #2ea043";
+    
+    const wrapper = document.querySelector(".canvas-wrapper");
+    wrapper.innerHTML = "";
+    wrapper.appendChild(img);
+    
+    btn.innerText = "📋 ПКМ по картинке -> Копировать и Ctrl+V в чат!";
+    btn.style.background = "#2ea043";
 }
