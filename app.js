@@ -395,7 +395,7 @@ animateFx();
 async function sendCard() {
     const btn = document.getElementById('send-btn');
     btn.disabled = true;
-    btn.innerText = "✨ ОТПРАВЛЯЮ ОТКРЫТКУ...";
+    btn.innerText = "✨ ОТПРАВЛЯЮ...";
 
     redraw(true);
 
@@ -407,43 +407,30 @@ async function sendCard() {
         }
     }
 
-    let senderId = "5278696142";
-    try {
-        if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
-            senderId = String(tg.initDataUnsafe.user.id);
-        }
-    } catch (e) {}
+    const small = document.createElement('canvas');
+    small.width = 150;
+    small.height = 185;
+    const sCtx = small.getContext('2d');
+    sCtx.drawImage(canvas, 0, 0, small.width, small.height);
 
-    canvas.toBlob(async function(blob) {
-        const formData = new FormData();
-        formData.append("reqtype", "fileupload");
-        formData.append("fileToUpload", blob, "card.png");
+    let quality = 0.55;
+    let dataUrl = small.toDataURL('image/jpeg', quality);
+    while (dataUrl.length > 3900 && quality > 0.1) {
+        quality -= 0.1;
+        dataUrl = small.toDataURL('image/jpeg', quality);
+    }
 
+    if (tg && tg.initData) {
         try {
-            const uploadRes = await fetch("https://catbox.moe", {
-                method: "POST",
-                body: formData
-            });
-            const imageUrl = await uploadRes.text();
-
-            if (imageUrl.startsWith("https://")) {
-                if (tg && tg.initData) {
-                    tg.sendData(JSON.stringify({
-                        action: "card",
-                        sender: senderId,
-                        url: imageUrl.trim()
-                    }));
-                }
-                btn.innerText = "🎉 ОТПРАВЛЕНО!";
-                btn.style.background = "#2ea043";
-                if (tg) setTimeout(() => tg.close(), 700);
-            } else {
-                btn.innerText = "❌ Ошибка хостинга, попробуй ещё раз";
-                btn.disabled = false;
-            }
+            tg.sendData(dataUrl);
+            btn.innerText = "🎉 ОТПРАВЛЕНО!";
+            btn.style.background = "#2ea043";
         } catch (err) {
-            btn.innerText = "❌ Ошибка сети: " + err.message;
+            btn.innerText = "❌ Ошибка: " + err.message;
             btn.disabled = false;
         }
-    }, "image/png");
+    } else {
+        btn.innerText = "❌ Открой через кнопку внизу чата!";
+        btn.disabled = false;
+    }
 }
