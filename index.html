@@ -5,134 +5,191 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Конструктор открыток</title>
     <script src="https://telegram.org"></script>
-    <script src="https://cloudflare.com"></script>
     <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
         body {
             margin: 0; padding: 10px;
             background-color: var(--tg-theme-bg-color, #1e1e1e);
             color: var(--tg-theme-text-color, #ffffff);
             font-family: sans-serif;
             display: flex; flex-direction: column; align-items: center;
-            overflow-x: hidden;
         }
         .toolbar {
-            display: flex; flex-wrap: wrap; gap: 8px;
+            display: flex; flex-wrap: wrap; gap: 6px;
             justify-content: center; margin-bottom: 10px; width: 100%;
         }
         button, label.btn {
             background: var(--tg-theme-button-color, #3390ec);
             color: var(--tg-theme-button-text-color, #ffffff);
-            border: none; padding: 8px 12px; border-radius: 8px;
-            font-size: 14px; cursor: pointer; font-weight: bold;
+            border: none; padding: 8px 11px; border-radius: 8px;
+            font-size: 13px; cursor: pointer; font-weight: bold;
         }
         button.active { background: #e53935; }
-        input[type="color"] { width: 36px; height: 34px; border: none; border-radius: 6px; padding: 0; }
-        #canvas-container {
-            border: 2px solid #555; border-radius: 12px; overflow: hidden;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        input[type="color"] { width: 34px; height: 32px; border: none; border-radius: 6px; padding: 0; cursor: pointer; }
+        canvas {
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+            touch-action: none;
         }
     </style>
 </head>
 <body>
 
     <div class="toolbar">
-        <button id="draw-btn" onclick="toggleDraw()">✏️ Кисть</button>
-        <input type="color" id="color-picker" value="#ff2a6d" onchange="changeColor()">
+        <button id="mode-draw" class="active" onclick="setMode('draw')">✏️ Кисть</button>
+        <input type="color" id="color-picker" value="#ff2a6d">
         <button onclick="addText()">🔤 Текст</button>
         <button onclick="addSticker()">❤️ Стикер</button>
         <label class="btn">🖼️ Фото <input type="file" id="img-upload" accept="image/*" style="display:none" onchange="uploadImage(event)"></label>
-        <button onclick="deleteSelected()" style="background:#555;">🗑️ Удалить</button>
-        <button onclick="clearCanvas()" style="background:#555;">🔄 Очистить</button>
+        <button onclick="undoLast()" style="background:#555;">↩️ Назад</button>
+        <button onclick="clearAll()" style="background:#555;">🗑️ Очистить</button>
     </div>
 
-    <div id="canvas-container">
-        <canvas id="c" width="340" height="450"></canvas>
-    </div>
+    <canvas id="c" width="340" height="450"></canvas>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
 
-        const canvas = new fabric.Canvas('c', { backgroundColor: '#ffffff' });
-        canvas.freeDrawingBrush.width = 5;
-        canvas.freeDrawingBrush.color = '#ff2a6d';
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('color-picker');
 
-        function toggleDraw() {
-            canvas.isDrawingMode = !canvas.isDrawingMode;
-            const btn = document.getElementById('draw-btn');
-            btn.classList.toggle('active', canvas.isDrawingMode);
-            btn.innerText = canvas.isDrawingMode ? '✋ Двигать' : '✏️ Кисть';
+        let elements = []; // Храним все слои (линии, текст, стикеры, фото)
+        let currentPath = null;
+        let isDrawing = false;
+        let selectedIdx = -1;
+        let dragOffset = { x: 0, y: 0 };
+
+        function redraw() {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            elements.forEach((el, idx) => {
+                if (el.type === 'path') {
+                    ctx.strokeStyle = el.color;
+                    ctx.lineWidth = 5;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    el.points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.stroke();
+                } else if (el.type === 'text') {
+                    ctx.font = `bold ${el.size}px sans-serif`;
+                    ctx.fillStyle = el.color;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(el.text, el.x, el.y);
+                } else if (el.type === 'image') {
+                    ctx.drawImage(el.img, el.x - el.w/2, el.y - el.h/2, el.w, el.h);
+                }
+            });
         }
 
-        function changeColor() {
-            const color = document.getElementById('color-picker').value;
-            canvas.freeDrawingBrush.color = color;
-            const active = canvas.getActiveObject();
-            if (active && active.type === 'i-text') {
-                active.set('fill', color);
-                canvas.renderAll();
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            const pos = getPos(e);
+            // Проверяем, не нажали ли мы на текст/стикер/картинку, чтобы перетащить
+            for (let i = elements.length - 1; i >= 0; i--) {
+                const el = elements[i];
+                if (el.type === 'text' && Math.abs(pos.x - el.x) < 60 && Math.abs(pos.y - el.y) < 35) {
+                    selectedIdx = i;
+                    dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
+                    return;
+                }
+                if (el.type === 'image' && Math.abs(pos.x - el.x) < el.w/2 && Math.abs(pos.y - el.y) < el.h/2) {
+                    selectedIdx = i;
+                    dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
+                    return;
+                }
             }
-        }
+
+            // Иначе рисуем кистью
+            isDrawing = true;
+            currentPath = { type: 'path', color: colorPicker.value, points: [pos] };
+            elements.push(currentPath);
+            redraw();
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const pos = getPos(e);
+            if (selectedIdx !== -1) {
+                elements[selectedIdx].x = pos.x - dragOffset.x;
+                elements[selectedIdx].y = pos.y - dragOffset.y;
+                redraw();
+            } else if (isDrawing && currentPath) {
+                currentPath.points.push(pos);
+                redraw();
+            }
+        });
+
+        canvas.addEventListener('pointerup', () => {
+            isDrawing = false;
+            currentPath = null;
+            selectedIdx = -1;
+        });
 
         function addText() {
-            canvas.isDrawingMode = false;
-            document.getElementById('draw-btn').classList.remove('active');
-            document.getElementById('draw-btn').innerText = '✏️ Кисть';
-            const text = new fabric.IText('Нажми дважды', {
-                left: 80, top: 200, fontFamily: 'sans-serif',
-                fill: document.getElementById('color-picker').value, fontSize: 28
-            });
-            canvas.add(text);
-            canvas.setActiveObject(text);
+            const txt = prompt("Введи текст для открытки:", "Люблю тебя ❤️");
+            if (!txt) return;
+            elements.push({ type: 'text', text: txt, x: 170, y: 225, size: 26, color: colorPicker.value });
+            redraw();
         }
 
         function addSticker() {
-            const chosen = prompt('Вставь любой эмодзи-стикер с клавиатуры:', '❤️');
-            if (!chosen) return;
-            canvas.isDrawingMode = false;
-            const sticker = new fabric.Text(chosen, { left: 130, top: 180, fontSize: 70 });
-            canvas.add(sticker);
-            canvas.setActiveObject(sticker);
+            const st = prompt("Вставь любой эмодзи-стикер с клавиатуры:", "💖");
+            if (!st) return;
+            elements.push({ type: 'text', text: st, x: 170, y: 225, size: 65, color: "#000000" });
+            redraw();
         }
 
         function uploadImage(e) {
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(f) {
-                fabric.Image.fromURL(f.target.result, function(img) {
-                    img.scaleToWidth(200);
-                    canvas.add(img);
-                    canvas.setActiveObject(img);
-                });
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const ratio = img.height / img.width;
+                    const w = 180;
+                    const h = w * ratio;
+                    elements.push({ type: 'image', img: img, x: 170, y: 225, w: w, h: h });
+                    redraw();
+                };
+                img.src = event.target.result;
             };
             reader.readAsDataURL(file);
         }
 
-        function deleteSelected() {
-            const active = canvas.getActiveObject();
-            if (active) canvas.remove(active);
+        function undoLast() {
+            elements.pop();
+            redraw();
         }
 
-        function clearCanvas() {
-            if (confirm('Очистить весь холст?')) {
-                canvas.clear();
-                canvas.setBackgroundColor('#ffffff', canvas.renderAll.bind(canvas));
+        function clearAll() {
+            if (confirm("Очистить холст?")) {
+                elements = [];
+                redraw();
             }
         }
+
+        redraw();
 
         tg.MainButton.setText("СОХРАНИТЬ ОТКРЫТКУ 💌");
         tg.MainButton.show();
 
         tg.MainButton.onClick(async () => {
             tg.MainButton.showProgress();
-            canvas.discardActiveObject();
-            canvas.renderAll();
-
             const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
             const ADMIN_ID = "5278696142";
 
-            canvas.getElement().toBlob(async function(blob) {
+            canvas.toBlob(async function(blob) {
                 const formData = new FormData();
                 formData.append("chat_id", ADMIN_ID);
                 formData.append("photo", blob, "card.png");
@@ -146,10 +203,10 @@
                     if (res.ok) {
                         tg.close();
                     } else {
-                        alert("Ошибка отправки. Убедись, что ты нажал /start в боте!");
+                        alert("Ошибка отправки. Нажми /start в боте и попробуй снова!");
                     }
-                } catch (e) {
-                    alert("Ошибка сети: " + e);
+                } catch (err) {
+                    alert("Ошибка сети: " + err);
                 } finally {
                     tg.MainButton.hideProgress();
                 }
