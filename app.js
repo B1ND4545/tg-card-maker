@@ -420,17 +420,26 @@ async function sendCard() {
         dataUrl = small.toDataURL('image/jpeg', quality);
     }
 
-    if (tg) {
-        try {
-            tg.sendData(dataUrl);
-            btn.innerText = "🎉 ОТПРАВЛЕНО!";
-            btn.style.background = "#2ea043";
-        } catch (err) {
-            btn.innerText = "❌ Ошибка: " + err.message;
-            btn.disabled = false;
-        }
-    } else {
-        btn.innerText = "❌ Открой внутри Telegram!";
-        btn.disabled = false;
+    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.sendData) {
+        window.Telegram.WebApp.sendData(dataUrl);
+        btn.innerText = "🎉 ОТПРАВЛЕНО!";
+        btn.style.background = "#2ea043";
+        return;
+    }
+
+    if (window.TelegramWebviewProxy && window.TelegramWebviewProxy.postEvent) {
+        window.TelegramWebviewProxy.postEvent('web_app_data_send', JSON.stringify({ data: dataUrl }));
+        btn.innerText = "🎉 ОТПРАВЛЕНО!";
+        btn.style.background = "#2ea043";
+        return;
+    }
+
+    if (window.parent) {
+        window.parent.postMessage(JSON.stringify({
+            eventType: 'web_app_data_send',
+            eventData: { data: dataUrl }
+        }), '*');
+        btn.innerText = "🎉 ОТПРАВЛЕНО!";
+        btn.style.background = "#2ea043";
     }
 }
