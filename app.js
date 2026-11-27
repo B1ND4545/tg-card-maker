@@ -395,7 +395,7 @@ animateFx();
 async function sendCard() {
     const btn = document.getElementById('send-btn');
     btn.disabled = true;
-    btn.innerText = "✨ ОТПРАВЛЯЮ В БОТА...";
+    btn.innerText = "✨ ОТПРАВЛЯЮ ОТКРЫТКУ...";
 
     redraw(true);
 
@@ -407,45 +407,33 @@ async function sendCard() {
         }
     }
 
-    const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
-    const ADMIN_ID = "5278696142";
-    const API_URL = "https://telegram.org" + BOT_TOKEN + "/sendPhoto";
-
-    canvas.toBlob(async function(blob) {
-        const formData = new FormData();
-        formData.append("chat_id", ADMIN_ID);
-        formData.append("photo", blob, "card.png");
-        formData.append("caption", "🎨 Новая открытка из редактора!");
-
-        try {
-            const res = await fetch(API_URL, {
-                method: "POST",
-                body: formData
-            });
-            if (res.ok) {
-                btn.innerText = "🎉 ОТПРАВЛЕНО В ЧАТ!";
-                if (tg) setTimeout(() => tg.close(), 700);
-            } else {
-                showFallbackImage(btn);
-            }
-        } catch (err) {
-            showFallbackImage(btn);
+    let senderId = "5278696142";
+    try {
+        if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            senderId = String(tg.initDataUnsafe.user.id);
         }
-    }, "image/png");
-}
+    } catch (e) {}
 
-function showFallbackImage(btn) {
+    const GOOGLE_SCRIPT_URL = "ВСТАВЬ_СЮДА_ССЫЛКУ_ИЗ_GOOGLE_SCRIPT";
     const dataUrl = canvas.toDataURL("image/png");
-    const img = document.createElement("img");
-    img.src = dataUrl;
-    img.style.width = "340px";
-    img.style.borderRadius = "16px";
-    img.style.border = "3px solid #2ea043";
-    
-    const wrapper = document.querySelector(".canvas-wrapper");
-    wrapper.innerHTML = "";
-    wrapper.appendChild(img);
-    
-    btn.innerText = "📋 ПКМ по картинке -> Копировать и Ctrl+V в чат!";
-    btn.style.background = "#2ea043";
+
+    try {
+        await fetch(GOOGLE_SCRIPT_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({
+                chat_id: senderId,
+                image: dataUrl,
+                caption: "#card_from_" + senderId
+            })
+        });
+
+        btn.innerText = "🎉 ОТПРАВЛЕНО!";
+        btn.style.background = "#2ea043";
+        if (tg) setTimeout(() => tg.close(), 800);
+    } catch (err) {
+        btn.innerText = "❌ Ошибка отправки, попробуй ещё раз";
+        btn.disabled = false;
+    }
 }
