@@ -12,7 +12,7 @@ const fxCanvas = document.getElementById('fx');
 const fxCtx = fxCanvas.getContext('2d');
 const colorPicker = document.getElementById('color-picker');
 
-let elements = [];
+let elements = Array.of();
 let currentPath = null;
 let isDrawing = false;
 let selectedItem = null;
@@ -21,20 +21,20 @@ let inputMode = 'text';
 
 let neonMode = false;
 let brushSize = 5;
-const backgrounds = [
+const backgrounds = Array.of(
     { name: 'Белый', type: 'solid', c1: '#ffffff' },
     { name: 'Нежный', type: 'grad', c1: '#ffe6ea', c2: '#ffc2d1' },
     { name: 'Закат', type: 'grad', c1: '#ff9a9e', c2: '#fecfef' },
     { name: 'Космос', type: 'grad', c1: '#1a1a2e', c2: '#3a1c71' },
     { name: 'Мята', type: 'grad', c1: '#d4fc79', c2: '#96e6a1' }
-];
+);
 let bgIndex = 0;
 
-const fxModes = ['off', 'hearts', 'confetti', 'sparkles'];
-const fxLabels = ['✨ Эффект: Выкл', '💖 Сердечки', '🎉 Конфетти', '🌟 Блёстки'];
+const fxModes = Array.of('off', 'hearts', 'confetti', 'sparkles');
+const fxLabels = Array.of('✨ Эффект: Выкл', '💖 Сердечки', '🎉 Конфетти', '🌟 Блёстки');
 let fxIndex = 1;
-let particles = [];
-let trailParticles = [];
+let particles = Array.of();
+let trailParticles = Array.of();
 
 function drawBackground(targetCtx) {
     const bg = backgrounds.at(bgIndex);
@@ -48,7 +48,6 @@ function drawBackground(targetCtx) {
     }
     targetCtx.fillRect(0, 0, canvas.width, canvas.height);
 }
-
 function redraw(hideSelection = false) {
     drawBackground(ctx);
 
@@ -107,9 +106,9 @@ function redraw(hideSelection = false) {
 function drawSelectionBox(w, h) {
     ctx.strokeStyle = '#ff2a6d';
     ctx.lineWidth = 2;
-    ctx.setLineDash([5, 5]);
+    ctx.setLineDash(Array.of(5, 5));
     ctx.strokeRect(-w / 2, -h / 2, w, h);
-    ctx.setLineDash([]);
+    ctx.setLineDash(Array.of());
 }
 function getCoords(e) {
     const rect = canvas.getBoundingClientRect();
@@ -147,7 +146,7 @@ function handleStart(e) {
     if (e.cancelable) e.preventDefault();
     const pos = getCoords(e);
 
-    const reversed = [...elements].reverse();
+    const reversed = Array.from(elements).reverse();
     for (const el of reversed) {
         if (el.type === 'text') {
             const hitR = (el.size || 30) * 1.2;
@@ -174,7 +173,7 @@ function handleStart(e) {
         color: colorPicker.value,
         width: brushSize,
         neon: neonMode,
-        points: [pos]
+        points: Array.of(pos)
     };
     elements.push(currentPath);
     spawnTrail(pos.x, pos.y, colorPicker.value);
@@ -250,8 +249,8 @@ function toggleNeon() {
 }
 
 function cycleBrushSize() {
-    const sizes =;
-    const labels = ['🖌️ Тонкая', '🖌️ Средняя', '🖌️ Толстая'];
+    const sizes = Array.of(4, 8, 15);
+    const labels = Array.of('🖌️ Тонкая', '🖌️ Средняя', '🖌️ Толстая');
     const nextIdx = (sizes.indexOf(brushSize) + 1) % sizes.length;
     brushSize = sizes.at(nextIdx);
     document.getElementById('size-btn').innerText = labels.at(nextIdx);
@@ -266,7 +265,7 @@ function cycleBackground() {
 function cycleFx() {
     fxIndex = (fxIndex + 1) % fxModes.length;
     document.getElementById('fx-btn').innerText = fxLabels.at(fxIndex);
-    particles = [];
+    particles = Array.of();
 }
 
 function openInput(mode) {
@@ -332,7 +331,7 @@ function undoLast() {
 }
 
 function clearAll() {
-    elements = [];
+    elements = Array.of();
     deselectElement();
 }
 
@@ -341,8 +340,8 @@ function animateFx() {
     const mode = fxModes.at(fxIndex);
 
     if (mode !== 'off' && particles.length < 28 && Math.random() < 0.25) {
-        const emojis = mode === 'hearts' ? ['❤️', '💖', '💕', '💗'] :
-                       mode === 'confetti' ? ['🎉', '✨', '🎊', '⭐'] : ['✨', '💫', '⭐'];
+        const emojis = mode === 'hearts' ? Array.of('❤️', '💖', '💕', '💗') :
+                       mode === 'confetti' ? Array.of('🎉', '✨', '🎊', '⭐') : Array.of('✨', '💫', '⭐');
         particles.push({
             x: Math.random() * fxCanvas.width,
             y: -20,
@@ -401,6 +400,7 @@ async function sendCard() {
         }
     }
 
+    const burstChars = Array.of('💖', '✨', '🎉', '❤️');
     for (let i = 0; i < 40; i++) {
         trailParticles.push({
             x: 170,
@@ -409,7 +409,7 @@ async function sendCard() {
             vy: (Math.random() - 0.5) * 10,
             life: 1.5,
             color: '#ff2a6d',
-            char: ['💖', '✨', '🎉', '❤️'].at(i % 4)
+            char: burstChars.at(i % 4)
         });
     }
 
