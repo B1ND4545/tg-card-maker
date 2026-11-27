@@ -16,6 +16,7 @@ let elements = Array.of();
 let currentPath = null;
 let isDrawing = false;
 let selectedItem = null;
+let isDragging = false;
 let dragOffset = { x: 0, y: 0 };
 let inputMode = 'text';
 
@@ -154,6 +155,7 @@ function handleStart(e) {
             const hitR = (el.size || 30) * 1.2;
             if (Math.abs(pos.x - el.x) < hitR + 30 && Math.abs(pos.y - el.y) < hitR) {
                 selectElement(el);
+                isDragging = true;
                 dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
                 return;
             }
@@ -162,6 +164,7 @@ function handleStart(e) {
             const scale = el.scale || 1;
             if (Math.abs(pos.x - el.x) < (el.w * scale) / 2 && Math.abs(pos.y - el.y) < (el.h * scale) / 2) {
                 selectElement(el);
+                isDragging = true;
                 dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
                 return;
             }
@@ -183,11 +186,11 @@ function handleStart(e) {
 }
 
 function handleMove(e) {
-    if (!selectedItem && !isDrawing) return;
+    if (!isDragging && !isDrawing) return;
     if (e.cancelable) e.preventDefault();
     const pos = getCoords(e);
 
-    if (selectedItem) {
+    if (isDragging && selectedItem) {
         selectedItem.x = pos.x - dragOffset.x;
         selectedItem.y = pos.y - dragOffset.y;
         redraw();
@@ -199,6 +202,7 @@ function handleMove(e) {
 }
 
 function handleEnd() {
+    isDragging = false;
     isDrawing = false;
     currentPath = null;
 }
@@ -221,6 +225,7 @@ function selectElement(el) {
 
 function deselectElement() {
     selectedItem = null;
+    isDragging = false;
     document.getElementById('transform-bar').style.display = 'none';
     redraw();
 }
