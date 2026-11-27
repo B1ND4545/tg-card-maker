@@ -8,6 +8,8 @@ try {
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
+const fxCanvas = document.getElementById('fx');
+const fxCtx = fxCanvas.getContext('2d');
 const colorPicker = document.getElementById('color-picker');
 
 let elements = [];
@@ -17,39 +19,98 @@ let selectedItem = null;
 let dragOffset = { x: 0, y: 0 };
 let inputMode = 'text';
 
-function redraw() {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+let neonMode = false;
+let brushSize = 5;
+const backgrounds = [
+    { name: 'Белый', type: 'solid', c1: '#ffffff' },
+    { name: 'Нежный', type: 'grad', c1: '#ffe6ea', c2: '#ffc2d1' },
+    { name: 'Закат', type: 'grad', c1: '#ff9a9e', c2: '#fecfef' },
+    { name: 'Космос', type: 'grad', c1: '#1a1a2e', c2: '#3a1c71' },
+    { name: 'Мята', type: 'grad', c1: '#d4fc79', c2: '#96e6a1' }
+];
+let bgIndex = 0;
+
+const fxModes = ['off', 'hearts', 'confetti', 'sparkles'];
+const fxLabels = ['✨ Эффект: Выкл', '💖 Сердечки', '🎉 Конфетти', '🌟 Блёстки'];
+let fxIndex = 1;
+let particles = [];
+let trailParticles = [];
+
+function drawBackground(targetCtx) {
+    const bg = backgrounds.at(bgIndex);
+    if (bg.type === 'solid') {
+        targetCtx.fillStyle = bg.c1;
+    } else {
+        const grad = targetCtx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        grad.addColorStop(0, bg.c1);
+        grad.addColorStop(1, bg.c2);
+        targetCtx.fillStyle = grad;
+    }
+    targetCtx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function redraw(hideSelection = false) {
+    drawBackground(ctx);
 
     for (const el of elements) {
+        ctx.save();
         if (el.type === 'path') {
             ctx.strokeStyle = el.color;
-            ctx.lineWidth = 5;
+            ctx.lineWidth = el.width;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
+            if (el.neon) {
+                ctx.shadowColor = el.color;
+                ctx.shadowBlur = 15;
+            }
             ctx.beginPath();
             let first = true;
             for (const p of el.points) {
-                if (first) {
-                    ctx.moveTo(p.x, p.y);
-                    first = false;
-                } else {
-                    ctx.lineTo(p.x, p.y);
-                }
+                if (first) { ctx.moveTo(p.x, p.y); first = false; }
+                else { ctx.lineTo(p.x, p.y); }
             }
             ctx.stroke();
         } else if (el.type === 'text') {
-            ctx.font = `bold ${el.size}px sans-serif`;
+            ctx.translate(el.x, el.y);
+            ctx.rotate((el.angle || 0) * Math.PI / 180);
+            ctx.font = 'bold ' + el.size + 'px ' + (el.font || 'Montserrat') + ', sans-serif';
             ctx.fillStyle = el.color;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(el.text, el.x, el.y);
+            if (el.neon) {
+                ctx.shadowColor = el.color;
+                ctx.shadowBlur = 12;
+            }
+            ctx.fillText(el.text, 0, 0);
+
+            if (!hideSelection && el === selectedItem) {
+                const w = ctx.measureText(el.text).width + 20;
+                const h = el.size + 16;
+                drawSelectionBox(w, h);
+            }
         } else if (el.type === 'image') {
-            ctx.drawImage(el.img, el.x - el.w / 2, el.y - el.h / 2, el.w, el.h);
+            ctx.translate(el.x, el.y);
+            ctx.rotate((el.angle || 0) * Math.PI / 180);
+            const scale = el.scale || 1;
+            const w = el.w * scale;
+            const h = el.h * scale;
+            ctx.drawImage(el.img, -w / 2, -h / 2, w, h);
+
+            if (!hideSelection && el === selectedItem) {
+                drawSelectionBox(w + 12, h + 12);
+            }
         }
+        ctx.restore();
     }
 }
 
+function drawSelectionBox(w, h) {
+    ctx.strokeStyle = '#ff2a6d';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.setLineDash([]);
+}
 function getCoords(e) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -68,27 +129,55 @@ function getCoords(e) {
     };
 }
 
+function spawnTrail(x, y, color) {
+    for (let i = 0; i < 2; i++) {
+        trailParticles.push({
+            x: x + (Math.random() - 0.5) * 10,
+            y: y + (Math.random() - 0.5) * 10,
+            vx: (Math.random() - 0.5) * 2,
+            vy: (Math.random() - 0.5) * 2 - 1,
+            life: 1,
+            color: color,
+            char: Math.random() > 0.6 ? '✨' : '•'
+        });
+    }
+}
+
 function handleStart(e) {
     if (e.cancelable) e.preventDefault();
     const pos = getCoords(e);
 
     const reversed = [...elements].reverse();
     for (const el of reversed) {
-        if (el.type === 'text' && Math.abs(pos.x - el.x) < 75 && Math.abs(pos.y - el.y) < 35) {
-            selectedItem = el;
-            dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
-            return;
+        if (el.type === 'text') {
+            const hitR = (el.size || 30) * 1.2;
+            if (Math.abs(pos.x - el.x) < hitR + 30 && Math.abs(pos.y - el.y) < hitR) {
+                selectElement(el);
+                dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
+                return;
+            }
         }
-        if (el.type === 'image' && Math.abs(pos.x - el.x) < el.w / 2 && Math.abs(pos.y - el.y) < el.h / 2) {
-            selectedItem = el;
-            dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
-            return;
+        if (el.type === 'image') {
+            const scale = el.scale || 1;
+            if (Math.abs(pos.x - el.x) < (el.w * scale) / 2 && Math.abs(pos.y - el.y) < (el.h * scale) / 2) {
+                selectElement(el);
+                dragOffset = { x: pos.x - el.x, y: pos.y - el.y };
+                return;
+            }
         }
     }
 
+    deselectElement();
     isDrawing = true;
-    currentPath = { type: 'path', color: colorPicker.value, points: [pos] };
+    currentPath = {
+        type: 'path',
+        color: colorPicker.value,
+        width: brushSize,
+        neon: neonMode,
+        points: [pos]
+    };
     elements.push(currentPath);
+    spawnTrail(pos.x, pos.y, colorPicker.value);
     redraw();
 }
 
@@ -103,6 +192,7 @@ function handleMove(e) {
         redraw();
     } else if (isDrawing && currentPath) {
         currentPath.points.push(pos);
+        spawnTrail(pos.x, pos.y, currentPath.color);
         redraw();
     }
 }
@@ -110,7 +200,6 @@ function handleMove(e) {
 function handleEnd() {
     isDrawing = false;
     currentPath = null;
-    selectedItem = null;
 }
 
 canvas.addEventListener('mousedown', handleStart);
@@ -120,13 +209,74 @@ window.addEventListener('mouseup', handleEnd);
 canvas.addEventListener('touchstart', handleStart, { passive: false });
 canvas.addEventListener('touchmove', handleMove, { passive: false });
 canvas.addEventListener('touchend', handleEnd);
+function selectElement(el) {
+    selectedItem = el;
+    const bar = document.getElementById('transform-bar');
+    bar.style.display = 'flex';
+    document.getElementById('size-slider').value = el.type === 'text' ? el.size : (el.scale || 1) * 50;
+    document.getElementById('rotate-slider').value = el.angle || 0;
+    redraw();
+}
+
+function deselectElement() {
+    selectedItem = null;
+    document.getElementById('transform-bar').style.display = 'none';
+    redraw();
+}
+
+function updateTransform() {
+    if (!selectedItem) return;
+    const sizeVal = Number(document.getElementById('size-slider').value);
+    const rotVal = Number(document.getElementById('rotate-slider').value);
+
+    if (selectedItem.type === 'text') {
+        selectedItem.size = sizeVal;
+    } else if (selectedItem.type === 'image') {
+        selectedItem.scale = sizeVal / 50;
+    }
+    selectedItem.angle = rotVal;
+    redraw();
+}
+
+function deleteSelected() {
+    if (!selectedItem) return;
+    elements = elements.filter(item => item !== selectedItem);
+    deselectElement();
+}
+
+function toggleNeon() {
+    neonMode = !neonMode;
+    document.getElementById('neon-btn').classList.toggle('active', neonMode);
+}
+
+function cycleBrushSize() {
+    const sizes =;
+    const labels = ['🖌️ Тонкая', '🖌️ Средняя', '🖌️ Толстая'];
+    const nextIdx = (sizes.indexOf(brushSize) + 1) % sizes.length;
+    brushSize = sizes.at(nextIdx);
+    document.getElementById('size-btn').innerText = labels.at(nextIdx);
+}
+
+function cycleBackground() {
+    bgIndex = (bgIndex + 1) % backgrounds.length;
+    document.getElementById('bg-btn').innerText = '🎨 Фон: ' + backgrounds.at(bgIndex).name;
+    redraw();
+}
+
+function cycleFx() {
+    fxIndex = (fxIndex + 1) % fxModes.length;
+    document.getElementById('fx-btn').innerText = fxLabels.at(fxIndex);
+    particles = [];
+}
 
 function openInput(mode) {
     inputMode = mode;
     const box = document.getElementById('input-box');
     const inp = document.getElementById('custom-text');
+    const fontSel = document.getElementById('font-select');
     box.style.display = 'flex';
-    inp.value = mode === 'sticker' ? '❤️' : '';
+    fontSel.style.display = mode === 'text' ? 'block' : 'none';
+    inp.value = mode === 'sticker' ? '💖' : '';
     inp.placeholder = mode === 'sticker' ? 'Вставь эмодзи (Win + .)' : 'Напиши текст...';
     inp.focus();
 }
@@ -137,16 +287,21 @@ function closeInput() {
 
 function confirmInput() {
     const val = document.getElementById('custom-text').value.trim();
+    const font = document.getElementById('font-select').value;
     if (val) {
-        elements.push({
+        const newEl = {
             type: 'text',
             text: val,
             x: 170,
-            y: 215,
-            size: inputMode === 'sticker' ? 65 : 26,
-            color: colorPicker.value
-        });
-        redraw();
+            y: 210,
+            size: inputMode === 'sticker' ? 65 : 28,
+            color: colorPicker.value,
+            font: font,
+            neon: neonMode,
+            angle: 0
+        };
+        elements.push(newEl);
+        selectElement(newEl);
     }
     closeInput();
 }
@@ -159,10 +314,11 @@ function uploadImage(e) {
         const img = new Image();
         img.onload = function() {
             const ratio = img.height / img.width;
-            const w = 180;
+            const w = 160;
             const h = w * ratio;
-            elements.push({ type: 'image', img: img, x: 170, y: 215, w: w, h: h });
-            redraw();
+            const newEl = { type: 'image', img: img, x: 170, y: 210, w: w, h: h, scale: 1, angle: 0 };
+            elements.push(newEl);
+            selectElement(newEl);
         };
         img.src = event.target.result;
     };
@@ -172,23 +328,94 @@ function uploadImage(e) {
 
 function undoLast() {
     elements.pop();
-    redraw();
+    deselectElement();
 }
 
 function clearAll() {
     elements = [];
-    redraw();
+    deselectElement();
+}
+
+function animateFx() {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    const mode = fxModes.at(fxIndex);
+
+    if (mode !== 'off' && particles.length < 28 && Math.random() < 0.25) {
+        const emojis = mode === 'hearts' ? ['❤️', '💖', '💕', '💗'] :
+                       mode === 'confetti' ? ['🎉', '✨', '🎊', '⭐'] : ['✨', '💫', '⭐'];
+        particles.push({
+            x: Math.random() * fxCanvas.width,
+            y: -20,
+            vy: 1 + Math.random() * 1.8,
+            vx: (Math.random() - 0.5) * 1.2,
+            size: 14 + Math.random() * 12,
+            char: emojis.at(Math.floor(Math.random() * emojis.length)),
+            alpha: 0.9
+        });
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles.at(i);
+        p.y += p.vy;
+        p.x += p.vx;
+        fxCtx.globalAlpha = p.alpha;
+        fxCtx.font = p.size + 'px sans-serif';
+        fxCtx.fillText(p.char, p.x, p.y);
+        if (p.y > fxCanvas.height + 20) particles.splice(i, 1);
+    }
+
+    for (let i = trailParticles.length - 1; i >= 0; i--) {
+        const tp = trailParticles.at(i);
+        tp.x += tp.vx;
+        tp.y += tp.vy;
+        tp.life -= 0.04;
+        if (tp.life <= 0) {
+            trailParticles.splice(i, 1);
+        } else {
+            fxCtx.globalAlpha = tp.life;
+            fxCtx.fillStyle = tp.color;
+            fxCtx.font = '14px sans-serif';
+            fxCtx.fillText(tp.char, tp.x, tp.y);
+        }
+    }
+
+    fxCtx.globalAlpha = 1;
+    requestAnimationFrame(animateFx);
 }
 
 redraw();
+animateFx();
 
 async function sendCard() {
     const btn = document.getElementById('send-btn');
     btn.disabled = true;
-    btn.innerText = "⏳ ОТПРАВЛЯЮ...";
+    btn.innerText = "✨ СОЗДАЮ МАГИЮ...";
+
+    redraw(true);
+
+    const mode = fxModes.at(fxIndex);
+    if (mode !== 'off') {
+        for (const p of particles) {
+            ctx.font = p.size + 'px sans-serif';
+            ctx.fillText(p.char, p.x, p.y);
+        }
+    }
+
+    for (let i = 0; i < 40; i++) {
+        trailParticles.push({
+            x: 170,
+            y: 210,
+            vx: (Math.random() - 0.5) * 10,
+            vy: (Math.random() - 0.5) * 10,
+            life: 1.5,
+            color: '#ff2a6d',
+            char: ['💖', '✨', '🎉', '❤️'].at(i % 4)
+        });
+    }
 
     const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
     const ADMIN_ID = "5278696142";
+    const API_URL = "https://telegram.org" + BOT_TOKEN + "/sendPhoto";
 
     canvas.toBlob(async function(blob) {
         const formData = new FormData();
@@ -197,13 +424,13 @@ async function sendCard() {
         formData.append("caption", "#new_card");
 
         try {
-            const res = await fetch(`https://telegram.org{BOT_TOKEN}/sendPhoto`, {
+            const res = await fetch(API_URL, {
                 method: "POST",
                 body: formData
             });
             if (res.ok) {
-                btn.innerText = "✅ ОТПРАВЛЕНО!";
-                if (tg) setTimeout(() => tg.close(), 500);
+                btn.innerText = "🎉 ОТПРАВЛЕНО!";
+                if (tg) setTimeout(() => tg.close(), 900);
             } else {
                 btn.innerText = "❌ Ошибка! Нажми /start в боте";
                 btn.disabled = false;
