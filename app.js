@@ -48,6 +48,7 @@ function drawBackground(targetCtx) {
     }
     targetCtx.fillRect(0, 0, canvas.width, canvas.height);
 }
+
 function redraw(hideSelection = false) {
     drawBackground(ctx);
 
@@ -110,6 +111,7 @@ function drawSelectionBox(w, h) {
     ctx.strokeRect(-w / 2, -h / 2, w, h);
     ctx.setLineDash(Array.of());
 }
+
 function getCoords(e) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -400,44 +402,27 @@ async function sendCard() {
         }
     }
 
-    const burstChars = Array.of('💖', '✨', '🎉', '❤️');
-    for (let i = 0; i < 40; i++) {
-        trailParticles.push({
-            x: 170,
-            y: 210,
-            vx: (Math.random() - 0.5) * 10,
-            vy: (Math.random() - 0.5) * 10,
-            life: 1.5,
-            color: '#ff2a6d',
-            char: burstChars.at(i % 4)
-        });
-    }
+    const smallCanvas = document.createElement('canvas');
+    smallCanvas.width = 240;
+    smallCanvas.height = 296;
+    const sCtx = smallCanvas.getContext('2d');
+    sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+    const dataUrl = smallCanvas.toDataURL('image/jpeg', 0.65);
 
-    const BOT_TOKEN = "9210952848:AAFhzo76a7mHrgcO_Jbmpp2IGKQyX9XHDus";
-    const ADMIN_ID = "5278696142";
-    const API_URL = "https://telegram.org" + BOT_TOKEN + "/sendPhoto";
-
-    canvas.toBlob(async function(blob) {
-        const formData = new FormData();
-        formData.append("chat_id", ADMIN_ID);
-        formData.append("photo", blob, "card.png");
-        formData.append("caption", "#new_card");
-
+    if (tg && tg.initData) {
         try {
-            const res = await fetch(API_URL, {
-                method: "POST",
-                body: formData
-            });
-            if (res.ok) {
-                btn.innerText = "🎉 ОТПРАВЛЕНО!";
-                if (tg) setTimeout(() => tg.close(), 900);
-            } else {
-                btn.innerText = "❌ Ошибка! Нажми /start в боте";
-                btn.disabled = false;
-            }
+            tg.sendData(dataUrl);
+            btn.innerText = "🎉 ОТПРАВЛЕНО!";
         } catch (err) {
-            btn.innerText = "❌ Ошибка сети";
+            btn.innerText = "❌ Открой через кнопку в чате!";
             btn.disabled = false;
         }
-    }, "image/png");
+    } else {
+        const link = document.createElement('a');
+        link.download = 'card.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.innerText = "💾 СКАЧАНО НА ПК!";
+        btn.disabled = false;
+    }
 }
