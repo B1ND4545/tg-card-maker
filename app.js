@@ -414,27 +414,36 @@ async function sendCard() {
         }
     } catch (e) {}
 
-    const SCRIPT_ID = "AKfycbwxPubuZPMpI6HOinYH5CCKRcZ9Qg0BLBjKt5Q9rJ3CLU7rHPq968bppmdCrix1Yp7k";
-    const GOOGLE_SCRIPT_URL = "https://google.com" + SCRIPT_ID + "/exec";
-    const dataUrl = canvas.toDataURL("image/png");
+    canvas.toBlob(async function(blob) {
+        const formData = new FormData();
+        formData.append("reqtype", "fileupload");
+        formData.append("fileToUpload", blob, "card.png");
 
-    try {
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({
-                chat_id: senderId,
-                image: dataUrl,
-                caption: "#card_from_" + senderId
-            })
-        });
+        try {
+            const uploadRes = await fetch("https://catbox.moe", {
+                method: "POST",
+                body: formData
+            });
+            const imageUrl = await uploadRes.text();
 
-        btn.innerText = "🎉 ОТПРАВЛЕНО!";
-        btn.style.background = "#2ea043";
-        if (tg) setTimeout(() => tg.close(), 800);
-    } catch (err) {
-        btn.innerText = "❌ Ошибка отправки, попробуй ещё раз";
-        btn.disabled = false;
-    }
+            if (imageUrl.startsWith("https://")) {
+                if (tg && tg.initData) {
+                    tg.sendData(JSON.stringify({
+                        action: "card",
+                        sender: senderId,
+                        url: imageUrl.trim()
+                    }));
+                }
+                btn.innerText = "🎉 ОТПРАВЛЕНО!";
+                btn.style.background = "#2ea043";
+                if (tg) setTimeout(() => tg.close(), 700);
+            } else {
+                btn.innerText = "❌ Ошибка хостинга, попробуй ещё раз";
+                btn.disabled = false;
+            }
+        } catch (err) {
+            btn.innerText = "❌ Ошибка сети: " + err.message;
+            btn.disabled = false;
+        }
+    }, "image/png");
 }
