@@ -420,7 +420,7 @@ async function sendCard() {
         dataUrl = small.toDataURL('image/jpeg', quality);
     }
 
-    if (tg && tg.initData) {
+    if (tg) {
         try {
             tg.sendData(dataUrl);
             btn.innerText = "🎉 ОТПРАВЛЕНО!";
@@ -430,7 +430,7 @@ async function sendCard() {
             btn.disabled = false;
         }
     } else {
-        btn.innerText = "❌ Открой через кнопку внизу чата!";
+        btn.innerText = "❌ Открой внутри Telegram!";
         btn.disabled = false;
     }
 }
