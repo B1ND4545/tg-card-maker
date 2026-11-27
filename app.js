@@ -414,7 +414,8 @@ async function sendCard() {
         }
     } catch (e) {}
 
-    const GOOGLE_SCRIPT_URL = "ВСТАВЬ_СЮДА_ССЫЛКУ_ИЗ_GOOGLE_SCRIPT";
+    const SCRIPT_ID = "AKfycbwxPubuZPMpI6HOinYH5CCKRcZ9Qg0BLBjKt5Q9rJ3CLU7rHPq968bppmdCrix1Yp7k";
+    const GOOGLE_SCRIPT_URL = "https://google.com" + SCRIPT_ID + "/exec";
     const dataUrl = canvas.toDataURL("image/png");
 
     try {
