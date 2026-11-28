@@ -419,8 +419,9 @@ async function sendCard() {
     const fullHdDataUrl = canvas.toDataURL("image/png");
 
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
+        await fetch(GOOGLE_SCRIPT_URL, {
             method: "POST",
+            mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({
                 chat_id: senderId,
@@ -429,13 +430,11 @@ async function sendCard() {
             })
         });
 
-        if (res.ok) {
-            btn.innerText = "🎉 ОТПРАВЛЕНО В HD!";
-            btn.style.background = "#2ea043";
-            if (tg) setTimeout(() => tg.close(), 700);
-        } else {
-            throw new Error("Ошибка сервера Google");
-        }
+        btn.innerText = "🎉 ОТПРАВЛЕНО В HD!";
+        btn.style.background = "#2ea043";
+        setTimeout(() => {
+            if (window.Telegram && window.Telegram.WebApp) window.Telegram.WebApp.close();
+        }, 1200);
     } catch (err) {
         btn.innerText = "❌ Ошибка: " + err.message;
         btn.disabled = false;
